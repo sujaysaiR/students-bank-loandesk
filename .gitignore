@@ -1,0 +1,27 @@
+# Python cache and virtual environments
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Lab database, recreated every time app.py starts
+loan_lab.db
+
+# Local settings and editor files
+.env
+.vscode/
+.idea/
+*.log
+Thumbs.db
+.DS_Store
+
+# Coursework documents are submitted on Moodle, not stored here
+*.docx
+*.pptx
+*.pdf
+~$*
+.postman/
+postman/
+LoanDesk security tests*/
+templates/index2.html
+templates/index3.html

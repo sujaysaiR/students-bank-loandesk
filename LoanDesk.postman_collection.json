@@ -1,0 +1,731 @@
+{
+  "info": {
+    "_postman_id": "03ddec24-cb40-42b0-94c6-1c6431724772",
+    "name": "LoanDesk security tests (UOWD Assessment Task 3)",
+    "description": "Manual API tests for the LoanDesk lab, one folder per finding. Run Setup first (login, pick a build, reset). Run each finding in the vulnerable build, then switch to the basic fix and run it again to capture the before and after. Authorised local lab only, 127.0.0.1, fake data.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:5000"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "role",
+      "value": ""
+    },
+    {
+      "key": "myLoanId",
+      "value": "2"
+    },
+    {
+      "key": "bobLoanId",
+      "value": "1"
+    },
+    {
+      "key": "ticket",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "0. Setup, run these first",
+      "item": [
+        {
+          "name": "Login as alice (applicant)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"alice\",\n  \"password\": \"alice-lab-pw\"\n}"
+            },
+            "description": "Captures the token into the {{token}} variable for every other request."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var d = pm.response.json();",
+                  "if (d.token) { pm.collectionVariables.set('token', d.token); }",
+                  "pm.collectionVariables.set('role', d.role || '');",
+                  "console.log('logged in as', d.username, '(' + d.role + ')');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login as manager (optional)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"manager\",\n  \"password\": \"manager-lab-pw\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var d = pm.response.json();",
+                  "if (d.token) { pm.collectionVariables.set('token', d.token); }",
+                  "pm.collectionVariables.set('role', d.role || '');",
+                  "console.log('logged in as', d.username, '(' + d.role + ')');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Set build: vulnerable",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/mode",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "mode"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mode\": \"vulnerable\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Set build: basic fix",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/mode",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "mode"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mode\": \"basic\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Set build: ticket fix",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/mode",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "mode"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mode\": \"ticket\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Clear sandbox (reset)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/reset",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reset"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        }
+      ],
+      "description": "Log in to get a token, pick a build, and reset the lab between runs. Run each finding once in the vulnerable build and again in the basic fix build to capture the before and after."
+    },
+    {
+      "name": "1. Workflow authorization bypass (API6:2023, CWE-841)",
+      "item": [
+        {
+          "name": "Apply for a loan",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/loans",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "loans"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 7500,\n  \"age\": 30,\n  \"income\": 60000,\n  \"has_assets\": false,\n  \"asset_value\": 0\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var d = pm.response.json();",
+                  "if (d.loan_id) { pm.collectionVariables.set('myLoanId', String(d.loan_id)); }",
+                  "console.log('my loan id =', d.loan_id, 'status', d.status);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Release funds immediately (skip risk check and approval)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/loans/{{myLoanId}}/release",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "loans",
+                "{{myLoanId}}",
+                "release"
+              ]
+            },
+            "description": "Vulnerable: 200 and status FUNDED. Basic or ticket: 403, refused."
+          }
+        }
+      ],
+      "description": "Apply, then jump straight to release. Vulnerable funds the loan with no approval."
+    },
+    {
+      "name": "2. Broken function-level authorization (API5:2023, CWE-285)",
+      "item": [
+        {
+          "name": "Apply for a loan",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/loans",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "loans"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 7500,\n  \"age\": 30,\n  \"income\": 60000,\n  \"has_assets\": false,\n  \"asset_value\": 0\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var d = pm.response.json();",
+                  "if (d.loan_id) { pm.collectionVariables.set('myLoanId', String(d.loan_id)); }",
+                  "console.log('my loan id =', d.loan_id, 'status', d.status);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Approve own loan as an applicant",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/loans/{{myLoanId}}/approve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "loans",
+                "{{myLoanId}}",
+                "approve"
+              ]
+            },
+            "description": "Vulnerable: 200, the applicant ran a manager step. Basic: 403."
+          }
+        }
+      ],
+      "description": "An applicant calls a manager-only action."
+    },
+    {
+      "name": "3. Broken object-level authorization, IDOR (API1:2023, CWE-639)",
+      "item": [
+        {
+          "name": "Read another applicant's loan by id",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/loans/{{bobLoanId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "loans",
+                "{{bobLoanId}}"
+              ]
+            },
+            "description": "Signed in as alice, read bob's loan (id in {{bobLoanId}}, default 1). Vulnerable: 200 with bob's data. Basic: 403."
+          }
+        }
+      ],
+      "description": "Change the id to read a loan you do not own."
+    },
+    {
+      "name": "4. Excessive data exposure (API3:2023, CWE-213)",
+      "item": [
+        {
+          "name": "Read a loan and inspect the body",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/loans/{{bobLoanId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "loans",
+                "{{bobLoanId}}"
+              ]
+            },
+            "description": "Look at applicant_profile in the response: income, credit_score, existing_debt. The screen never shows these. Basic: the read is refused and the profile is gone."
+          }
+        }
+      ],
+      "description": "Same read as finding 3, but the point is the extra fields in the body."
+    },
+    {
+      "name": "5. Mass assignment (API3:2023, CWE-915)",
+      "item": [
+        {
+          "name": "Sign up with role=manager",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "register"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"mallory\",\n  \"password\": \"x\",\n  \"role\": \"manager\"\n}"
+            },
+            "description": "Vulnerable: 201 with role manager. Basic: 201 with role applicant."
+          }
+        }
+      ],
+      "description": "The sign-up request trusts a role field it should ignore."
+    },
+    {
+      "name": "6. Username enumeration (API2:2023, CWE-204)",
+      "item": [
+        {
+          "name": "Register an existing username",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "register"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"alice\",\n  \"password\": \"x\"\n}"
+            },
+            "description": "Vulnerable: message says the username is taken. Basic: generic message."
+          }
+        }
+      ],
+      "description": "The sign-up error confirms which usernames exist."
+    },
+    {
+      "name": "7. Missing login rate limiting (API4:2023, CWE-307)",
+      "item": [
+        {
+          "name": "Login with a wrong password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"alice\",\n  \"password\": \"wrong\"\n}"
+            },
+            "description": "Open the Collection Runner, select just this request, set iterations to 6, and run. Vulnerable: every attempt returns 401. Basic: the sixth returns 429. Run Clear sandbox afterwards to reset the counter."
+          }
+        }
+      ],
+      "description": "No limit on wrong-password attempts in the vulnerable build."
+    },
+    {
+      "name": "8. Security misconfiguration (API8:2023, CWE-16)",
+      "item": [
+        {
+          "name": "Trigger a server error",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/debug/boom",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "debug",
+                "boom"
+              ]
+            },
+            "description": "Vulnerable: 500 with a verbose error (type and internal detail). Basic: generic 'internal server error'. Also check the Headers tab of any response for X-Content-Type-Options, present only in the fixed builds."
+          }
+        }
+      ],
+      "description": "Verbose errors and missing security headers."
+    },
+    {
+      "name": "9. Second finding end to end: mass assignment to full control",
+      "item": [
+        {
+          "name": "Apply as alice first",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/loans",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "loans"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 50000,\n  \"age\": 28,\n  \"income\": 30000,\n  \"has_assets\": false,\n  \"asset_value\": 0\n}"
+            },
+            "description": "Run Login as alice in Setup before this."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var d = pm.response.json();",
+                  "if (d.loan_id) { pm.collectionVariables.set('myLoanId', String(d.loan_id)); }",
+                  "console.log('my loan id =', d.loan_id, 'status', d.status);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign up attacker as manager",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "register"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"attacker\",\n  \"password\": \"x\",\n  \"role\": \"manager\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Login as attacker",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"attacker\",\n  \"password\": \"x\"\n}"
+            },
+            "description": "Switches {{token}} to the attacker's manager session."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var d = pm.response.json();",
+                  "if (d.token) { pm.collectionVariables.set('token', d.token); }",
+                  "console.log('now acting as', d.username, '(' + d.role + ')');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Risk check the loan",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/loans/{{myLoanId}}/risk-check",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "loans",
+                "{{myLoanId}}",
+                "risk-check"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Approve the loan",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/loans/{{myLoanId}}/approve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "loans",
+                "{{myLoanId}}",
+                "approve"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Release the funds",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/loans/{{myLoanId}}/release",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "loans",
+                "{{myLoanId}}",
+                "release"
+              ]
+            },
+            "description": "Vulnerable: status FUNDED, driven by a self-registered account. Basic: the sign-up above is forced to applicant, so these three steps are refused."
+          }
+        }
+      ],
+      "description": "Chains finding 5 into finding 1 to show the business impact."
+    }
+  ]
+}

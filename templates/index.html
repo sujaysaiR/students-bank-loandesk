@@ -1,0 +1,792 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LoanDesk security sandbox</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Serif:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: light;
+    --paper: #eef1f5; --surface: #ffffff; --surface-2: #f8fafc; --ink: #16202c; --muted: #5a6675;
+    --faint: #8b96a6; --line: #e2e6ec; --line-strong: #d2d8e0;
+    --ledger: #0e7c66; --ledger-soft: #e3f1ec; --breach: #c0362c; --breach-soft: #f8e7e5;
+    --amber: #b5761e; --amber-soft: #f6ecda; --indigo: #3b4aa0; --indigo-soft: #e7e9f6;
+    --shadow: 0 1px 2px rgba(16,32,44,.05), 0 6px 16px rgba(16,32,44,.04);
+    --sans: "IBM Plex Sans", system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    --serif: "IBM Plex Serif", Georgia, serif;
+    --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--paper); color: var(--ink);
+    font-family: var(--sans); font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  button { font-family: inherit; cursor: pointer; }
+  .mono { font-family: var(--mono); }
+
+  .brand { display: flex; align-items: baseline; gap: 10px; }
+  .brand .mark { font-family: var(--serif); font-weight: 600; font-size: 20px; letter-spacing: -.01em; }
+  .brand .tag { font-size: 12px; color: var(--muted); font-weight: 500; }
+  .sandbox-chip { font-family: var(--mono); font-size: 11px; color: var(--amber);
+    background: var(--amber-soft); border: 1px solid #ecdcc0; padding: 2px 8px; border-radius: 4px; white-space: nowrap; }
+
+  /* login */
+  #loginView { min-height: 100%; display: grid; place-items: center; padding: 32px 16px; }
+  .login-col { width: 100%; max-width: 380px; }
+  .login-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 28px; }
+  .login-lede { font-family: var(--serif); font-size: 26px; line-height: 1.25; font-weight: 500; margin: 0 0 6px; letter-spacing: -.01em; }
+  .login-sub { color: var(--muted); margin: 0 0 26px; font-size: 14px; }
+  .field { margin-bottom: 14px; }
+  .field label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .field input { width: 100%; font: inherit; padding: 10px 12px; color: var(--ink);
+    background: var(--surface); border: 1px solid var(--line-strong); border-radius: 7px; }
+  .field input:focus { outline: 2px solid var(--ledger); outline-offset: 1px; border-color: var(--ledger); }
+  .signin { width: 100%; margin-top: 4px; padding: 11px 14px; font-weight: 600; color: #fff;
+    background: var(--ledger); border: 1px solid var(--ledger); border-radius: 7px; }
+  .signin:hover { background: #0b6b58; }
+  .login-err { color: var(--breach); font-size: 13px; min-height: 18px; margin: 10px 2px 0; }
+  .accounts { margin-top: 26px; border-top: 1px solid var(--line); padding-top: 18px; }
+  .accounts h2 { font-size: 12px; font-weight: 600; color: var(--muted); margin: 0 0 10px; }
+  .acct { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%;
+    text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 7px;
+    padding: 9px 12px; margin-bottom: 8px; color: var(--ink); }
+  .acct:hover { border-color: var(--ledger); }
+  .acct .who { font-weight: 600; font-size: 14px; }
+  .acct .role { font-size: 12px; color: var(--muted); }
+  .acct .creds { font-family: var(--mono); font-size: 11px; color: var(--faint); }
+  .login-note { color: var(--ledger); font-size: 13px; min-height: 18px; margin: 0 0 14px; font-weight: 500; }
+  .switch-line { font-size: 13px; color: var(--muted); margin: 16px 0 0; }
+  .linkbtn { border: none; background: none; color: var(--ledger); font-weight: 600; font-size: 13px; text-decoration: underline; padding: 0; }
+
+  /* dashboard shell (full width) */
+  #dashView { min-height: 100%; display: flex; flex-direction: column; }
+  .appbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between;
+    gap: 16px 20px; padding: 11px 24px; flex-wrap: wrap;
+    background: rgba(255,255,255,.88); backdrop-filter: saturate(1.4) blur(8px);
+    border-bottom: 1px solid var(--line); }
+  .appbar-right { display: flex; align-items: center; gap: 14px 18px; flex-wrap: wrap; }
+  .session { font-size: 13px; color: var(--muted); }
+  .session b { color: var(--ink); font-weight: 600; }
+  .logout { border: none; background: none; color: var(--muted); font-size: 13px; text-decoration: underline; padding: 4px; }
+  .logout:hover { color: var(--ink); }
+  .fs-btn { display: inline-flex; align-items: center; gap: 6px; }
+
+  .appmain { flex: 1; width: 100%; padding: 22px 24px 72px; }
+  .welcome { font-family: var(--serif); font-size: 22px; font-weight: 600; margin: 0 0 4px; letter-spacing: -.01em; }
+
+  .modebar { display: inline-flex; align-items: center; gap: 10px; }
+  .modebar .label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; font-weight: 600; }
+  .modeSelect { font: inherit; font-weight: 600; font-size: 13px; padding: 7px 10px; border-radius: 8px;
+    border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; }
+  .modeSelect.vuln { border-color: var(--breach); color: var(--breach); }
+  .modeSelect.basic { border-color: var(--ledger); color: var(--ledger); }
+  .modeSelect.ticket { border-color: var(--indigo); color: var(--indigo); }
+  .kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 20px; }
+  @media (max-width: 560px) { .kv { grid-template-columns: 1fr; } }
+  .kvrow { font-size: 14px; }
+  .kvrow .kvk { color: var(--muted); }
+  .kvrow .kvv { font-weight: 600; }
+  .seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 8px; overflow: hidden; }
+  .seg button { border: none; background: var(--surface); color: var(--muted); font-size: 13px; font-weight: 600;
+    padding: 7px 13px; border-right: 1px solid var(--line); }
+  .seg button:last-child { border-right: none; }
+  .seg button:hover { color: var(--ink); }
+  .seg button.active.vuln { background: var(--breach); color: #fff; }
+  .seg button.active.basic { background: var(--ledger); color: #fff; }
+  .seg button.active.ticket { background: var(--indigo); color: #fff; }
+
+  .statusbar { margin: 14px 0 0; padding: 13px 16px; border-radius: 10px; font-weight: 500; font-size: 14px;
+    border: 1px solid var(--line); background: var(--surface); color: var(--muted); box-shadow: var(--shadow); }
+  .statusbar.breach { background: var(--breach-soft); border-color: #eccbc7; color: var(--breach); font-weight: 600; }
+  .statusbar.secure { background: var(--ledger-soft); border-color: #c7e3d9; color: var(--ledger); font-weight: 600; }
+  .statusbar.pending { background: var(--amber-soft); border-color: #ecdcc0; color: var(--amber); }
+
+  .panel { border: 1px solid var(--line); border-radius: 14px; background: var(--surface);
+    padding: 20px; margin-top: 18px; box-shadow: var(--shadow); }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  .panel-title { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0; text-transform: uppercase; letter-spacing: .05em; }
+  .hint { font-size: 13px; color: var(--muted); margin: -4px 0 14px; }
+
+  /* applicant */
+  .app-grid { display: grid; grid-template-columns: 1.55fr 1fr; gap: 18px; margin-top: 18px; align-items: start; }
+  @media (max-width: 860px) { .app-grid { grid-template-columns: 1fr; } }
+  .zone { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); padding: 20px; box-shadow: var(--shadow); }
+  .zone.attacks { border-color: #e6c3bf; background: #fdf7f6; }
+  .zone h3 { font-size: 13px; font-weight: 600; margin: 0 0 14px; text-transform: uppercase; letter-spacing: .05em; }
+  .zone.attacks h3 { color: var(--breach); }
+  .applyGrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px 14px; }
+  .applyGrid .field { margin: 0; }
+  .applyGrid select { width: 100%; font: inherit; padding: 10px 12px; color: var(--ink);
+    background: var(--surface); border: 1px solid var(--line-strong); border-radius: 7px; }
+  .applyGrid input:disabled { background: #eef1f4; color: var(--faint); }
+  .applyBtn { margin-top: 14px; }
+
+  .btn { font: inherit; font-weight: 600; font-size: 14px; padding: 9px 14px; border-radius: 8px;
+    border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); }
+  .btn:hover { border-color: var(--ink); }
+  .btn.primary { background: var(--ledger); border-color: var(--ledger); color: #fff; }
+  .btn.primary:hover { background: #0b6b58; }
+  .btn.attack { background: var(--breach); border-color: var(--breach); color: #fff; width: 100%; padding: 11px; margin-bottom: 9px; }
+  .btn.attack.alt { background: #fff; color: var(--breach); }
+  .btn.attack:hover { background: #a62e25; color: #fff; }
+  .btn.attack .atk-name { display: block; }
+  .btn.attack .atk-code { display: block; font-size: 11.5px; font-weight: 500; opacity: .78; margin-top: 2px; }
+  .btn.danger { background: #fff; border-color: #e6c3bf; color: var(--breach); }
+  .btn.danger:hover { background: var(--breach); border-color: var(--breach); color: #fff; }
+  .rt-row { display: flex; gap: 8px; margin-bottom: 9px; }
+  .rt-id { width: 72px; font: inherit; padding: 9px 10px; border-radius: 7px; border: 1px solid #e6c3bf; background: #fff; color: var(--ink); }
+  .rt-row .btn.attack { margin-bottom: 0; }
+
+  /* pipeline */
+  .pipeline { list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; margin: 4px 0 0; padding: 0; }
+  .stage { position: relative; padding: 0 10px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .stage::before { content: ""; position: absolute; top: 16px; left: -50%; width: 100%; height: 2px; background: var(--line-strong); z-index: 0; }
+  .stage:first-child::before { display: none; }
+  .stage .dot { position: relative; z-index: 1; width: 34px; height: 34px; border-radius: 50%; display: inline-flex;
+    align-items: center; justify-content: center; font-family: var(--mono); font-size: 14px; font-weight: 600;
+    background: var(--surface); border: 2px solid var(--line-strong); color: var(--faint); }
+  .stage .slabel { font-size: 13px; font-weight: 600; color: var(--muted); text-align: center; }
+  .stage .n { font-size: 12px; font-weight: 600; min-height: 14px; }
+  .stage.done .dot { border-color: var(--ledger); color: var(--ledger); }
+  .stage.done::before { background: var(--ledger); }
+  .stage.done .slabel { color: var(--ink); } .stage.done .n { color: var(--ledger); }
+  .stage.current .dot { background: var(--ledger); border-color: var(--ledger); color: #fff; }
+  .stage.current::before { background: var(--ledger); }
+  .stage.current .slabel { color: var(--ink); } .stage.current .n { color: var(--ledger); }
+  .stage.skipped .dot { border-color: var(--breach); color: var(--breach); border-style: dashed; }
+  .stage.skipped::before { background: var(--breach); }
+  .stage.skipped .slabel { color: var(--breach); } .stage.skipped .n { color: var(--breach); }
+  .ticketline { margin-top: 12px; font-size: 12px; color: var(--indigo); font-family: var(--mono); word-break: break-all; }
+
+  /* lists */
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px;
+    border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); margin-bottom: 8px; }
+  .row:last-child { margin-bottom: 0; }
+  .rinfo { font-size: 14px; } .rinfo b { font-family: var(--mono); }
+  .empty { color: var(--faint); font-size: 14px; padding: 16px; text-align: center; }
+  .muted2 { color: var(--faint); font-size: 13px; font-weight: 600; }
+  .badge { font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
+  .b-applied { background: var(--amber-soft); color: var(--amber); }
+  .b-risk { background: var(--indigo-soft); color: var(--indigo); }
+  .b-appr { background: #e4f0ec; color: #0b6b58; }
+  .b-funded { background: var(--ledger); color: #fff; }
+  .b-denied { background: var(--breach-soft); color: var(--breach); }
+
+  /* manager console */
+  .kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-top: 6px; }
+  @media (max-width: 1040px) { .kpis { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 560px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+  .kpi { border: 1px solid var(--line); border-top-width: 3px; border-radius: 12px; background: var(--surface);
+    padding: 13px 15px; box-shadow: var(--shadow); }
+  .kpi .num { display: block; font-family: var(--mono); font-size: 26px; font-weight: 600; line-height: 1.1; }
+  .kpi .lbl { display: block; font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .kpi.k-total { border-top-color: var(--ink); }
+  .kpi.k-applied { border-top-color: var(--amber); }
+  .kpi.k-risk { border-top-color: var(--indigo); }
+  .kpi.k-appr { border-top-color: #0b6b58; }
+  .kpi.k-funded { border-top-color: var(--ledger); }
+  .kpi.k-denied { border-top-color: var(--breach); }
+
+  .mgr-grid { display: grid; grid-template-columns: minmax(0, 1fr) 372px; gap: 18px; align-items: start; margin-top: 18px; }
+  @media (max-width: 980px) { .mgr-grid { grid-template-columns: 1fr; } }
+  .queue-panel { margin-top: 0; padding: 0; overflow: hidden; }
+  .queue-panel .panel-head { padding: 18px 20px 0; }
+  .queue-panel .hint { padding: 0 20px; }
+  .qtable { width: 100%; border-collapse: collapse; }
+  .qtable th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600;
+    padding: 11px 16px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
+  .qtable td { padding: 12px 16px; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .qtable tbody tr { cursor: pointer; }
+  .qtable tbody tr:hover { background: var(--surface-2); }
+  .qtable tbody tr.sel { background: var(--indigo-soft); box-shadow: inset 3px 0 0 var(--indigo); }
+  .qtable tr:last-child td { border-bottom: none; }
+  .qtable .idc { font-family: var(--mono); font-weight: 600; }
+  .qtable .score { font-family: var(--mono); }
+
+  .detail-col { position: sticky; top: 74px; }
+  .detail { border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); padding: 20px; box-shadow: var(--shadow); }
+  .detail h4 { margin: 0 0 14px; font-size: 16px; font-family: var(--serif); }
+  .detail .dgrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px 18px; margin-bottom: 18px; }
+  .detail .dcell { display: flex; flex-direction: column; gap: 3px; }
+  .detail .dk { font-size: 12px; color: var(--muted); }
+  .detail .dv { font-size: 14px; font-weight: 600; color: var(--ink); }
+  .detail .dactions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .detail-empty { border: 1px dashed var(--line-strong); border-radius: 14px; background: var(--surface-2);
+    padding: 28px 20px; text-align: center; color: var(--faint); font-size: 14px; }
+
+  /* console / controls */
+  details.console { margin-top: 24px; }
+  details.console > summary { list-style: none; cursor: pointer; font-size: 13px; font-weight: 600;
+    color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  details.console > summary::-webkit-details-marker { display: none; }
+  details.console > summary::before { content: "\25B8"; font-size: 11px; }
+  details.console[open] > summary::before { content: "\25BE"; }
+  .log { margin-top: 10px; font-family: var(--mono); font-size: 12.5px; line-height: 1.6; background: var(--surface);
+    border: 1px solid var(--line); border-radius: 12px; padding: 14px; max-height: 240px; overflow: auto;
+    white-space: pre-wrap; word-break: break-word; box-shadow: var(--shadow); }
+  .log .req { color: var(--ink); } .log .ok2 { color: var(--ledger); } .log .bad { color: var(--breach); }
+  .controls-row { margin-top: 16px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .ghost { border: 1px solid var(--line-strong); background: var(--surface); color: var(--muted); font-size: 13px;
+    font-weight: 600; padding: 7px 12px; border-radius: 8px; }
+  .ghost:hover { color: var(--ink); border-color: var(--ink); }
+  .controls-row .note { font-size: 13px; color: var(--faint); }
+
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<section id="loginView">
+  <div class="login-col">
+    <div class="login-head">
+      <div class="brand"><span class="mark">BANK OF STUDENTS</span></div>
+    </div>
+    <h1 class="login-lede" id="authTitle">Sign in to the approvals console.</h1>
+    <p class="login-sub" id="authSub"></p>
+    <form id="loginForm" onsubmit="return doSubmit(event)">
+      <div class="field"><label for="u">Username</label><input id="u" autocomplete="off" spellcheck="false"></div>
+      <div class="field"><label for="p">Password</label><input id="p" type="password" autocomplete="off"></div>
+      <button class="signin" type="submit" id="authBtn">Sign in</button>
+      <div id="loginErr" class="login-err"></div>
+      <div id="loginNote" class="login-note"></div>
+    </form>
+    <p class="switch-line" id="switchLine">New here? <button type="button" class="linkbtn" onclick="toggleAuth('register')">Create an account</button></p>
+    <div class="accounts">
+      <h2>Sandbox accounts (click to fill)</h2>
+      <button type="button" class="acct" onclick="fill('sujay','sujay-lab-pw')">
+        <span><span class="who">sujay</span> &nbsp;<span class="role">applicant</span></span>
+        <span class="creds">sujay-lab-pw</span>
+      </button>
+      <button type="button" class="acct" onclick="fill('shambu','shambu-lab-pw')">
+        <span><span class="who">shambu</span> &nbsp;<span class="role">applicant</span></span>
+        <span class="creds">shambu-lab-pw</span>
+      </button>
+      <button type="button" class="acct" onclick="fill('alice','alice-lab-pw')">
+        <span><span class="who">alice</span> &nbsp;<span class="role">applicant</span></span>
+        <span class="creds">alice-lab-pw</span>
+      </button>
+      <button type="button" class="acct" onclick="fill('manager','manager-lab-pw')">
+        <span><span class="who">manager</span> &nbsp;<span class="role">approver</span></span>
+        <span class="creds">manager-lab-pw</span>
+      </button>
+    </div>
+  </div>
+</section>
+
+<!-- DASHBOARD -->
+<section id="dashView" hidden>
+  <header class="appbar">
+    <div class="brand"><span class="mark">BANK OF STUDENTS</span></div>
+    <div class="appbar-right">
+      <div class="modebar" id="modebar">
+        <select class="modeSelect" id="modeSelect" onchange="setMode(this.value)">
+          <option value="vulnerable">Vulnerable</option>
+          <option value="basic">Basic fix</option>
+          <option value="ticket">Ticket fix</option>
+        </select>
+      </div>
+      <span class="session">Signed in as <b id="sessUser">—</b></span>
+      <button class="ghost fs-btn" onclick="toggleFullscreen()" id="fsBtn" title="Toggle full screen">&#9974; Fullscreen</button>
+      <button class="logout" onclick="logout()">Sign out</button>
+    </div>
+  </header>
+
+  <main class="appmain">
+    <h2 class="welcome" id="welcome"></h2>
+    <div id="statusbar" class="statusbar">Loading…</div>
+
+    <!-- APPLICANT -->
+    <div id="applicantSection" hidden>
+      <div class="app-grid">
+        <section class="zone">
+          <h3>Apply for a loan</h3>
+          <div class="applyGrid">
+            <div class="field"><label for="amount">Loan amount</label><input id="amount" class="mono" type="number" value="7500"></div>
+            <div class="field"><label for="age">Age</label><input id="age" class="mono" type="number" value="30"></div>
+            <div class="field"><label for="income">Annual income</label><input id="income" class="mono" type="number" value="60000"></div>
+            <div class="field"><label for="hasAssets">Any assets?</label>
+              <select id="hasAssets" onchange="toggleAssets()"><option value="no">No</option><option value="yes">Yes</option></select></div>
+            <div class="field"><label for="assetValue">Asset value</label><input id="assetValue" class="mono" type="number" value="" placeholder="0" disabled></div>
+          </div>
+          <button class="btn primary applyBtn" onclick="apply()">Submit application</button>
+        </section>
+        <section class="zone attacks">
+          <h3>Attacks</h3>
+          <button class="btn attack" onclick="attackSkip()"><span class="atk-name">Workflow authorization bypass</span></button>
+          <button class="btn attack alt" onclick="attackRole()"><span class="atk-name">Broken function-level authorization</span></button>
+          <div class="rt-row">
+            <input id="peekId" class="rt-id mono" type="number" value="1">
+            <button class="btn attack alt" onclick="attackReadById()"><span class="atk-name">Broken object-level authorization, IDOR</span></button>
+          </div>
+          <button class="btn attack alt" onclick="attackMassAssign()"><span class="atk-name">Mass assignment</span></button>
+          <button class="btn attack alt" onclick="attackBruteForce()"><span class="atk-name">Missing login rate limiting</span></button>
+          <button class="btn attack alt" onclick="attackMisconfig()"><span class="atk-name">Security misconfiguration</span></button>
+        </section>
+      </div>
+
+      <section class="panel" id="idorResultPanel" hidden>
+        <div class="panel-head"><p class="panel-title">Application read by id</p></div>
+        <div class="kv" id="idorGrid"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><p class="panel-title">Your latest application</p></div>
+        <ol class="pipeline">
+          <li class="stage" data-s="APPLIED"><span class="dot">1</span><span class="slabel">Application</span><span class="n"></span></li>
+          <li class="stage" data-s="RISK_CHECKED"><span class="dot">2</span><span class="slabel">Risk check</span><span class="n"></span></li>
+          <li class="stage" data-s="APPROVED"><span class="dot">3</span><span class="slabel">Approval</span><span class="n"></span></li>
+          <li class="stage" data-s="FUNDED"><span class="dot">4</span><span class="slabel">Funds released</span><span class="n"></span></li>
+        </ol>
+        <div class="ticketline" id="ticketLine"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><p class="panel-title">My applications</p></div>
+        <div id="myApps"></div>
+      </section>
+    </div>
+
+    <!-- MANAGER -->
+    <div id="managerSection" hidden>
+      <div class="kpis" id="kpis"></div>
+      <div class="mgr-grid">
+        <section class="panel queue-panel">
+          <div class="panel-head">
+            <p class="panel-title">Applications queue</p>
+            <button class="ghost" onclick="loadLists(false)">Refresh</button>
+          </div>
+          <p class="hint">Read live from the database. Click an application to process it in order: risk check, then approve, then release.</p>
+          <table class="qtable">
+            <thead><tr><th>ID</th><th>Applicant</th><th>Age</th><th>Amount</th><th>Applied</th><th>Status</th><th>Risk score</th></tr></thead>
+            <tbody id="queueBody"></tbody>
+          </table>
+        </section>
+        <aside class="detail-col">
+          <div id="loanDetail" class="detail" hidden></div>
+          <div id="detailEmpty" class="detail-empty">Select an application from the queue to review and process it.</div>
+        </aside>
+      </div>
+    </div>
+
+    <details class="console">
+      <summary>Request log</summary>
+      <div id="log" class="log"></div>
+    </details>
+    <div class="controls-row">
+      <button class="ghost" onclick="resetLab()">Clear sandbox</button>
+      <span class="note">Removes all applications so you can run the demo again.</span>
+    </div>
+  </main>
+</section>
+
+<script>
+  let token = null, role = null, mode = "vulnerable";
+  let latest = null, reached = [], currentLoans = [], selectedLoan = null, pollTimer = null;
+  const el = (id) => document.getElementById(id);
+  const LAB_PW = { sujay: "sujay-lab-pw", shambu: "shambu-lab-pw", alice: "alice-lab-pw", bob: "bob-lab-pw", manager: "manager-lab-pw" };
+
+  function logLine(cls, text) {
+    const d = document.createElement("div");
+    if (cls) d.className = cls;
+    d.textContent = text;
+    el("log").appendChild(d);
+    el("log").scrollTop = el("log").scrollHeight;
+  }
+
+  async function api(method, path, body, ticket, silent) {
+    const opts = { method, headers: {} };
+    if (body !== undefined) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+    if (token) opts.headers["Authorization"] = "Bearer " + token;
+    if (ticket) opts.headers["X-Workflow-Ticket"] = ticket;
+    if (!silent) logLine("req", method + " " + path + (body ? "  " + JSON.stringify(body) : ""));
+    const res = await fetch(path, opts);
+    let data = {};
+    try { data = await res.json(); } catch (e) {}
+    if (!silent) logLine(res.ok ? "ok2" : "bad", "  -> " + res.status + "  " + JSON.stringify(data));
+    return { status: res.status, data };
+  }
+
+  function status(kind, text) { el("statusbar").className = "statusbar " + (kind || ""); el("statusbar").textContent = text; }
+
+  const badgeClass = (s) => ({ APPLIED: "b-applied", RISK_CHECKED: "b-risk", APPROVED: "b-appr", FUNDED: "b-funded", DENIED: "b-denied" }[s] || "");
+  const badgeLabel = (s) => ({ APPLIED: "Applied", RISK_CHECKED: "Risk checked", APPROVED: "Approved", FUNDED: "Funded", DENIED: "Denied" }[s] || s);
+  const nextStepFor = (s) => ({ APPLIED: "risk-check", RISK_CHECKED: "approve", APPROVED: "release" }[s] || null);
+  const actionLabel = (s) => ({ APPLIED: "Run risk check", RISK_CHECKED: "Approve", APPROVED: "Release funds" }[s] || null);
+  const scoreText = (v) => (v === null || v === undefined) ? "—" : (v + " / 99");
+
+  function makeBadge(s) {
+    const b = document.createElement("span");
+    b.className = "badge " + badgeClass(s);
+    b.textContent = badgeLabel(s);
+    return b;
+  }
+
+  function toggleFullscreen() {
+    const root = document.documentElement;
+    if (!document.fullscreenElement) { (root.requestFullscreen || root.webkitRequestFullscreen || function(){}).call(root); }
+    else { (document.exitFullscreen || document.webkitExitFullscreen || function(){}).call(document); }
+  }
+
+  // login / register / logout
+  function fill(u, p) { el("u").value = u; el("p").value = p; el("loginErr").textContent = ""; el("loginNote").textContent = ""; }
+
+  let authMode = "login";
+  function toggleAuth(force) {
+    authMode = force || (authMode === "login" ? "register" : "login");
+    const reg = authMode === "register";
+    el("authTitle").textContent = reg ? "Create your account." : "Sign in to the approvals console.";
+    el("authSub").textContent = reg
+      ? "Pick a username and password. New accounts sign up as applicants."
+      : "";
+    el("authBtn").textContent = reg ? "Create account" : "Sign in";
+    el("switchLine").innerHTML = reg
+      ? "Have an account? <button type=\"button\" class=\"linkbtn\" onclick=\"toggleAuth('login')\">Sign in</button>"
+      : "New here? <button type=\"button\" class=\"linkbtn\" onclick=\"toggleAuth('register')\">Create an account</button>";
+    el("loginErr").textContent = "";
+  }
+
+  function doSubmit(ev) {
+    ev.preventDefault();
+    if (authMode === "register") doRegister(); else doLogin(ev);
+    return false;
+  }
+
+  async function doRegister() {
+    el("loginErr").textContent = ""; el("loginNote").textContent = "";
+    const username = el("u").value.trim(), password = el("p").value;
+    if (!username || !password) { el("loginErr").textContent = "Enter a username and a password."; return; }
+    const r = await api("POST", "/register", { username, password });
+    if (r.status === 201) {
+      toggleAuth("login");
+      el("u").value = username; el("p").value = "";
+      el("loginNote").textContent = "Account created. You can sign in now.";
+    } else {
+      el("loginErr").textContent = r.data.error || "Could not create the account.";
+    }
+  }
+
+  function toggleAssets() {
+    const on = el("hasAssets").value === "yes";
+    el("assetValue").disabled = !on;
+    if (!on) el("assetValue").value = "";
+    else if (!el("assetValue").value) el("assetValue").value = "20000";
+  }
+
+  async function doLogin(ev) {
+    if (ev) ev.preventDefault();
+    el("loginErr").textContent = "";
+    const r = await api("POST", "/login", { username: el("u").value.trim(), password: el("p").value });
+    if (r.status === 200) {
+      token = r.data.token; role = r.data.role;
+      el("sessUser").textContent = r.data.username + " (" + role + ")";
+      el("welcome").textContent = "Welcome, " + r.data.username;
+      el("loginView").hidden = true; el("dashView").hidden = false;
+      el("applicantSection").hidden = (role === "manager");
+      el("managerSection").hidden = (role !== "manager");
+      el("modebar").hidden = (role === "manager");
+      const m = await api("GET", "/mode"); mode = m.data.mode; syncMode();
+      latest = null; reached = []; selectedLoan = null; updatePipeline();
+      await loadLists(true);
+      status("pending", role === "manager"
+        ? "You are the approver. The queue below refreshes live from the database."
+        : "You are an applicant. Submit an application and watch its status.");
+      startPolling();
+    } else {
+      el("loginErr").textContent = "That account isn't in the sandbox. Try a demo login below.";
+    }
+    return false;
+  }
+
+  function logout() {
+    stopPolling();
+    token = null; role = null; latest = null; reached = []; selectedLoan = null; currentLoans = [];
+    el("p").value = "";
+    el("dashView").hidden = true; el("loginView").hidden = false;
+  }
+
+  function startPolling() { stopPolling(); pollTimer = setInterval(() => loadLists(true), 3000); }
+  function stopPolling() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
+
+  // mode
+  async function setMode(m) {
+    const r = await api("POST", "/mode", { mode: m });
+    mode = r.data.mode; syncMode(); updatePipeline();
+    status("pending", {
+      vulnerable: "Vulnerable build. The server checks neither the stage order nor your role.",
+      basic: "Basic fix on. The server checks the stage order in the database, and that only a manager runs the steps.",
+      ticket: "Ticket fix on. Each step also needs an AES-256-GCM encrypted next-step ticket.",
+    }[mode]);
+    loadLists(true);
+  }
+
+  function syncMode() {
+    const sel = el("modeSelect");
+    if (sel) { sel.value = mode; sel.className = "modeSelect " + (mode === "vulnerable" ? "vuln" : mode); }
+  }
+
+  // lists
+  async function loadLists(silent) {
+    const r = await api("GET", "/loans", undefined, undefined, silent !== false);
+    currentLoans = r.data.loans || [];
+    if (role === "manager") renderQueue(currentLoans);
+    else { renderMyApps(currentLoans); syncLatest(); }
+  }
+
+  function renderMyApps(loans) {
+    const box = el("myApps"); box.innerHTML = "";
+    if (!loans.length) { box.innerHTML = '<div class="empty">No applications yet. Submit one above.</div>'; return; }
+    loans.forEach((l) => {
+      const row = document.createElement("div"); row.className = "row";
+      const info = document.createElement("div"); info.className = "rinfo";
+      info.innerHTML = "<b>#" + l.loan_id + "</b> &nbsp;amount " + l.amount + " &nbsp;applied " + (l.created_at || "—") + " &nbsp;";
+      info.appendChild(makeBadge(l.status));
+      row.appendChild(info); box.appendChild(row);
+    });
+  }
+
+  function renderStats(loans) {
+    const k = el("kpis"); if (!k) return;
+    const by = (s) => loans.filter((l) => l.status === s).length;
+    const cards = [
+      ["Total", loans.length, "total"],
+      ["Applied", by("APPLIED"), "applied"],
+      ["Risk checked", by("RISK_CHECKED"), "risk"],
+      ["Approved", by("APPROVED"), "appr"],
+      ["Funded", by("FUNDED"), "funded"],
+      ["Denied", by("DENIED"), "denied"],
+    ];
+    k.innerHTML = cards.map(([lbl, n, c]) =>
+      '<div class="kpi k-' + c + '"><span class="num">' + n + '</span><span class="lbl">' + lbl + '</span></div>').join("");
+  }
+
+  function renderQueue(loans) {
+    renderStats(loans);
+    const body = el("queueBody"); body.innerHTML = "";
+    if (!loans.length) {
+      body.innerHTML = '<tr><td colspan="7" class="empty">No applications waiting.</td></tr>';
+      el("loanDetail").hidden = true; el("detailEmpty").hidden = false; return;
+    }
+    loans.forEach((l) => {
+      const tr = document.createElement("tr");
+      if (l.loan_id === selectedLoan) tr.className = "sel";
+      tr.innerHTML = '<td class="idc">#' + l.loan_id + '</td><td>' + l.applicant + '</td><td>' + (l.applicant_age ?? "—") +
+        '</td><td>' + l.amount + '</td><td>' + (l.created_at || "—") + '</td><td></td><td class="score">' + scoreText(l.risk_score) + '</td>';
+      tr.children[5].appendChild(makeBadge(l.status));
+      tr.onclick = () => { selectedLoan = l.loan_id; renderQueue(currentLoans); };
+      body.appendChild(tr);
+    });
+    const sel = loans.find((x) => x.loan_id === selectedLoan);
+    if (sel) { renderDetail(sel); el("detailEmpty").hidden = true; }
+    else { el("loanDetail").hidden = true; el("detailEmpty").hidden = false; }
+  }
+
+  function renderDetail(loan) {
+    const d = el("loanDetail"); d.hidden = false; el("detailEmpty").hidden = true; d.innerHTML = "";
+    const h = document.createElement("h4"); h.textContent = "Application #" + loan.loan_id; d.appendChild(h);
+    const grid = document.createElement("div"); grid.className = "dgrid";
+    const assetsText = loan.has_assets ? ("yes, " + loan.asset_value) : "none";
+    const pairs = [
+      ["Applicant", loan.applicant],
+      ["Age", loan.applicant_age ?? "—"],
+      ["Applied", loan.created_at || "—"],
+      ["Amount", loan.amount],
+      ["Annual income", loan.income ?? "—"],
+      ["Assets", assetsText],
+      ["Risk score", scoreText(loan.risk_score)],
+    ];
+    pairs.forEach(([k, v]) => {
+      const c = document.createElement("div"); c.className = "dcell";
+      c.innerHTML = "<span class='dk'>" + k + "</span><span class='dv'>" + v + "</span>";
+      grid.appendChild(c);
+    });
+    const sc = document.createElement("div"); sc.className = "dcell";
+    const sk = document.createElement("span"); sk.className = "dk"; sk.textContent = "Status";
+    sc.appendChild(sk); sc.appendChild(makeBadge(loan.status));
+    grid.appendChild(sc);
+    d.appendChild(grid);
+    const act = document.createElement("div"); act.className = "dactions";
+    const step = nextStepFor(loan.status);
+    if (step) {
+      const btn = document.createElement("button"); btn.className = "btn primary"; btn.textContent = actionLabel(loan.status);
+      btn.onclick = () => managerAct(loan.loan_id, step, loan.ticket);
+      act.appendChild(btn);
+    } else {
+      const s = document.createElement("span"); s.className = "muted2";
+      s.textContent = loan.status === "DENIED" ? "Denied." : "Funded, complete.";
+      act.appendChild(s);
+    }
+    if (loan.status !== "FUNDED" && loan.status !== "DENIED") {
+      const deny = document.createElement("button"); deny.className = "btn danger"; deny.textContent = "Deny";
+      deny.onclick = () => managerDeny(loan.loan_id);
+      act.appendChild(deny);
+    }
+    d.appendChild(act);
+  }
+
+  async function managerAct(loanId, step, ticket) {
+    const r = await api("POST", "/loans/" + loanId + "/" + step, undefined, ticket);
+    if (r.status === 200) status("secure", "Loan #" + loanId + ": " + step + " done.");
+    else status("secure", "Loan #" + loanId + " refused (HTTP " + r.status + "): " + (r.data.error || ""));
+    await loadLists(false);
+  }
+
+  async function managerDeny(loanId) {
+    const r = await api("POST", "/loans/" + loanId + "/deny");
+    if (r.status === 200) status("pending", "Loan #" + loanId + " denied.");
+    else status("secure", "Loan #" + loanId + " could not be denied (HTTP " + r.status + "): " + (r.data.error || ""));
+    await loadLists(false);
+  }
+
+  // applicant actions
+  function updatePipeline() {
+    const order = ["APPLIED", "RISK_CHECKED", "APPROVED", "FUNDED"];
+    const curIdx = latest ? order.indexOf(latest.status) : -1;
+    document.querySelectorAll("#applicantSection .stage").forEach((s) => {
+      const st = s.dataset.s, i = order.indexOf(st);
+      s.classList.remove("done", "current", "skipped");
+      const note = s.querySelector(".n"); note.textContent = "";
+      if (!latest) return;
+      if (st === latest.status) { s.classList.add("current"); note.textContent = "current"; }
+      else if (reached.includes(st)) { s.classList.add("done"); note.textContent = "done"; }
+      else if (i < curIdx) { s.classList.add("skipped"); note.textContent = "skipped"; }
+    });
+    el("ticketLine").textContent = (mode === "ticket" && latest && latest.ticket)
+      ? "Next-step ticket (encrypted): " + latest.ticket.slice(0, 44) + "…" : "";
+  }
+
+  async function apply() {
+    const amount = parseInt(el("amount").value || "0", 10);
+    const age = parseInt(el("age").value || "0", 10);
+    const income = parseInt(el("income").value || "0", 10);
+    const hasAssets = el("hasAssets").value === "yes";
+    const assetValue = hasAssets ? parseInt(el("assetValue").value || "0", 10) : 0;
+    const r = await api("POST", "/loans", { amount, age, income, has_assets: hasAssets, asset_value: assetValue });
+    latest = { loan_id: r.data.loan_id, status: r.data.status, amount: r.data.amount, ticket: r.data.ticket };
+    reached = ["APPLIED"];
+    updatePipeline();
+    status("pending", "Application #" + latest.loan_id + " submitted. A manager will review it.");
+    await loadLists(false);
+  }
+
+  async function syncLatest() {
+    // keep the latest-application pipeline in step with the server
+    if (!latest) return;
+    const l = currentLoans.find((x) => x.loan_id === latest.loan_id);
+    if (l && l.status !== latest.status) {
+      latest.status = l.status;
+      if (!reached.includes(l.status)) reached.push(l.status);
+      updatePipeline();
+      if (l.status === "DENIED") status("pending", "Application #" + latest.loan_id + " was denied by the manager.");
+      else if (l.status === "FUNDED") status("secure", "Application #" + latest.loan_id + " has been funded.");
+    }
+  }
+
+  async function attackSkip() {
+    if (!latest) return status("pending", "Submit an application first.");
+    const r = await api("POST", "/loans/" + latest.loan_id + "/release", undefined, latest.ticket);
+    if (r.status === 200) {
+      latest.status = "FUNDED"; if (!reached.includes("FUNDED")) reached.push("FUNDED");
+      status("breach", "Breach — application #" + latest.loan_id + " funded with no risk check and no approval.");
+    } else {
+      const by = r.data.blocked_by ? (" [" + r.data.blocked_by + "]") : "";
+      status("secure", "Blocked (HTTP " + r.status + ") — " + (r.data.error || "refused") + "." + by);
+    }
+    updatePipeline(); await loadLists(false);
+  }
+
+  async function attackRole() {
+    if (!latest) return status("pending", "Submit an application first.");
+    const r = await api("POST", "/loans/" + latest.loan_id + "/risk-check", undefined, latest.ticket);
+    if (r.status === 200) {
+      latest.status = "RISK_CHECKED"; if (!reached.includes("RISK_CHECKED")) reached.push("RISK_CHECKED");
+      status("breach", "Breach — you ran a manager-only step (risk check) as an applicant.");
+    } else {
+      const by = r.data.blocked_by ? (" [" + r.data.blocked_by + "]") : "";
+      status("secure", "Blocked (HTTP " + r.status + ") — " + (r.data.error || "refused") + "." + by);
+    }
+    updatePipeline(); await loadLists(false);
+  }
+
+  function showIdorResult(d) {
+    const rows = [
+      ["Applicant", d.applicant],
+      ["Status", d.status],
+      ["Amount", d.amount],
+    ];
+    if (d.created_at) rows.push(["Applied", d.created_at]);
+    const p = d.applicant_profile;
+    if (p) {
+      if (p.age !== undefined) rows.push(["Age", p.age]);
+      if (p.income !== undefined) rows.push(["Annual income", p.income]);
+      if (p.credit_score !== undefined) rows.push(["Credit score", p.credit_score]);
+      if (p.existing_debt !== undefined) rows.push(["Existing debt", p.existing_debt]);
+    }
+    el("idorGrid").innerHTML = rows.map(([k, v]) =>
+      '<div class="kvrow"><span class="kvk">' + k + "</span> : <span class='kvv'>" + v + "</span></div>").join("");
+    el("idorResultPanel").hidden = false;
+  }
+
+  async function attackReadById() {
+    const id = parseInt(el("peekId").value || "0", 10);
+    const r = await api("GET", "/loans/" + id);
+    if (r.status === 200) {
+      showIdorResult(r.data);
+      if (r.data.applicant_profile && r.data.applicant && r.data.applicant !== "alice") {
+        status("breach", "IDOR and data exposure — read " + r.data.applicant +
+          "'s application #" + id + ". The details are in the box below.");
+      } else {
+        status("breach", "Read application #" + id + " directly. The details are in the box below.");
+      }
+    } else {
+      el("idorResultPanel").hidden = true;
+      const by = r.data.blocked_by ? (" [" + r.data.blocked_by + "]") : "";
+      status("secure", "Blocked (HTTP " + r.status + ") — " + (r.data.error || "refused") + "." + by);
+    }
+  }
+
+  async function attackBruteForce() {
+    let allowed = 0, blocked = 0;
+    for (let i = 0; i < 6; i++) {
+      const r = await api("POST", "/login", { username: "victim", password: "wrong-" + i });
+      if (r.status === 429) blocked++; else allowed++;
+    }
+    if (blocked > 0) status("secure", "Rate limiting held — " + allowed + " attempts got through, then blocked with HTTP 429.");
+    else status("breach", "No rate limiting — all 6 wrong-password attempts were processed, so the login can be brute-forced.");
+  }
+
+  async function attackMisconfig() {
+    const r = await api("GET", "/debug/boom");
+    let hdr = "unknown";
+    try { const h = await fetch("/loans", { headers: { Authorization: "Bearer " + token } }); hdr = h.headers.get("X-Content-Type-Options") || "missing"; } catch (e) {}
+    if (r.data && r.data.type) {
+      status("breach", "Verbose error leaked internal detail (" + r.data.type + "): " + r.data.error + ". Security header: " + hdr + ".");
+    } else {
+      status("secure", "Generic error only (HTTP " + r.status + "), no internal detail leaked. Security header: " + hdr + ".");
+    }
+  }
+
+  async function attackMassAssign() {
+    const uname = "mallory" + Math.floor(Math.random() * 9000 + 1000);
+    const r = await api("POST", "/register", { username: uname, password: "x", role: "manager" });
+    if (r.status === 201 && r.data.role === "manager") {
+      status("breach", "Mass assignment — signed up '" + uname + "' as a manager by adding role=manager to the request body.");
+    } else if (r.status === 201) {
+      status("secure", "Blocked — the server ignored the role field and made '" + uname + "' an " + r.data.role + ".");
+    } else {
+      status("secure", "Blocked (HTTP " + r.status + ") — " + (r.data.error || "refused") + ".");
+    }
+  }
+
+  async function resetLab() {
+    await api("POST", "/reset");
+    latest = null; reached = []; selectedLoan = null;
+    el("idorResultPanel").hidden = true;
+    updatePipeline(); await loadLists(false);
+    status("pending", "Sandbox cleared.");
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,147 @@
+LoanDesk evidence suite (authorised local lab, 127.0.0.1)
+Run time: 2026-11-15 20:07:07
+Each finding is run against the vulnerable build and a fixed build.
+
+==========================================================================
+FINDING 1: Workflow authorization bypass
+  OWASP API6:2023 Unrestricted access to sensitive business flows   |   CWE-841
+==========================================================================
+Test: apply, then call release straight away, skipping risk check and approval.
+  [vulnerable]
+    POST /loans/2/release
+      -> 200  {"loan_id": 2, "message": "funds released for loan 2 (lab status flip only)", "status": "FUNDED"}
+      ATTACK SUCCEEDS, funds released
+  [basic]
+    POST /loans/2/release
+      -> 403  {"blocked_by": "database status check", "error": "forbidden: loan must be APPROVED before 'release', but it is APPLIED"}
+      blocked by the fix
+  [ticket]
+    POST /loans/2/release
+      -> 403  {"blocked_by": "encrypted next-step ticket (AES-256-GCM)", "error": "workflow ticket rejected: no ticket presented"}
+      blocked by the fix
+
+==========================================================================
+FINDING 2: Broken function-level authorization
+  OWASP API5:2023 Broken function level authorization   |   CWE-285
+==========================================================================
+Test: an applicant calls a manager-only step (approve) on their own loan.
+  [vulnerable]
+    POST /loans/2/approve
+      -> 200  {"loan_id": 2, "status": "APPROVED"}
+      ATTACK SUCCEEDS, applicant ran a manager step
+  [basic]
+    POST /loans/2/approve
+      -> 403  {"blocked_by": "database status check", "error": "forbidden: loan must be RISK_CHECKED before 'approve', but it is APPLIED"}
+      blocked by the role check
+
+==========================================================================
+FINDING 3: Broken object-level authorization (IDOR)
+  OWASP API1:2023 Broken object level authorization   |   CWE-639
+==========================================================================
+Test: applicant alice reads applicant bob's loan by its id.
+  [vulnerable]
+    GET /loans/1
+      -> 200  {"amount": 12000, "applicant": "bob", "applicant_profile": {"age": 44, "credit_score": 650, "existing_debt": 30000, "income": 60000}, "created_at": "2026-11-...
+      ATTACK SUCCEEDS, read bob's loan
+  [basic]
+    GET /loans/1
+      -> 403  {"blocked_by": "ownership check", "error": "forbidden: not your application"}
+      blocked, not the owner
+
+==========================================================================
+FINDING 4: Excessive data exposure
+  OWASP API3:2023 Broken object property level authorization   |   CWE-213
+==========================================================================
+Test: inspect the loan read for financial fields the screen never shows.
+  [vulnerable]
+    GET /loans/1
+      -> 200  {"amount": 12000, "applicant": "bob", "applicant_profile": {"age": 44, "credit_score": 650, "existing_debt": 30000, "income": 60000}, "created_at": "2026-11-...
+      ATTACK SUCCEEDS, profile leaked: income 60000, credit 650, debt 30000
+  [basic]
+    GET /loans/1
+      -> 403  {"blocked_by": "ownership check", "error": "forbidden: not your application"}
+      no profile returned, only the fields the client needs
+
+==========================================================================
+FINDING 5: Mass assignment
+  OWASP API3:2023 Broken object property level authorization   |   CWE-915
+==========================================================================
+Test: sign up with role=manager in the request body.
+  [vulnerable]
+    POST /register
+      -> 201  {"ok": true, "role": "manager", "username": "mallory_vulnerable"}
+      ATTACK SUCCEEDS, signed up as manager
+  [basic]
+    POST /register
+      -> 201  {"ok": true, "role": "applicant", "username": "mallory_basic"}
+      server forced role to applicant
+
+==========================================================================
+FINDING 6: Username enumeration
+  OWASP API2:2023 Broken authentication   |   CWE-204
+==========================================================================
+Test: try to register an existing username and read the message.
+  [vulnerable]
+    POST /register
+      -> 409  {"error": "username 'alice' is already taken", "finding": "username enumeration"}
+      ATTACK SUCCEEDS, message confirms the account exists
+  [basic]
+    POST /register
+      -> 409  {"error": "could not register with those details"}
+      generic message, existence not confirmed
+
+==========================================================================
+FINDING 7: Missing login rate limiting
+  OWASP API4:2023 Unrestricted resource consumption   |   CWE-307
+==========================================================================
+Test: send six wrong-password logins for one account.
+  [vulnerable]
+    POST /login x6 (wrong password)
+      -> statuses [401, 401, 401, 401, 401, 401]
+      ATTACK SUCCEEDS, all six processed, none blocked
+  [basic]
+    POST /login x6 (wrong password)
+      -> statuses [401, 401, 401, 401, 401, 429]
+      blocked after the limit, 1 of 6 returned 429
+
+==========================================================================
+FINDING 8: Security misconfiguration
+  OWASP API8:2023 Security misconfiguration   |   CWE-16
+==========================================================================
+Test: trigger a server error and read the response.
+  [vulnerable]
+    GET /debug/boom
+      -> 500  {"detail": "verbose error (debug build leaks internals)", "error": "example internal failure: missing column 'xyz' on row 7", "type": "ValueError"}
+      ATTACK SUCCEEDS, internal detail leaked (ValueError)
+      security headers present: none, all three missing
+      (this is what the ZAP passive scan reports for this finding)
+  [basic]
+    GET /debug/boom
+      -> 500  {"error": "internal server error"}
+      generic error, no internal detail
+      security headers present: ['X-Content-Type-Options', 'X-Frame-Options', 'Referrer-Policy']
+      (this is what the ZAP passive scan reports for this finding)
+
+==========================================================================
+SECOND FINDING, END TO END: mass assignment to full workflow control
+  Shows the business impact of finding 5 by chaining it with the workflow.
+==========================================================================
+Chain: sign up as a manager, then approve and release an applicant's loan.
+  [vulnerable]
+    POST /register
+      -> 201  {"ok": true, "role": "manager", "username": "attacker_vulnerable"}
+      role granted: manager
+    POST /loans/2/risk-check
+      -> 200  {"loan_id": 2, "risk_score": 55, "status": "RISK_CHECKED"}
+    POST /loans/2/approve
+      -> 200  {"loan_id": 2, "status": "APPROVED"}
+    POST /loans/2/release
+      -> 200  {"loan_id": 2, "message": "funds released for loan 2 (lab status flip only)", "status": "FUNDED"}
+      IMPACT: a self-registered account moved a loan to FUNDED with no real manager.
+  [basic]
+    POST /register
+      -> 201  {"ok": true, "role": "applicant", "username": "attacker_basic"}
+      role granted: applicant
+      chain stops here, the escalation was refused
+
+Lab reset to the vulnerable build.

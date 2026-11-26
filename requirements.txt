@@ -1,0 +1,3 @@
+Flask>=3.0
+cryptography>=42.0
+# itsdangerous ships as a Flask dependency and is used for signed login tokens.
